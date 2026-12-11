@@ -175,7 +175,8 @@ def setup_storage(config):
     url = (os.environ.get("UPSTASH_REDIS_REST_URL") or config.get("upstash_url") or "").strip()
     token = (os.environ.get("UPSTASH_REDIS_REST_TOKEN") or config.get("upstash_token") or "").strip()
     if mode == "supabase" and sb_url and sb_key:
-        STORAGE.update({"mode": "supabase", "url": sb_url, "token": sb_key})
+        STORAGE.update({"mode": "supabase", "url": sb_url, "token": sb_key,
+                        "fb_url": url, "fb_token": token})
     elif mode == "upstash" and url and token:
         STORAGE.update({"mode": "upstash", "url": url.rstrip("/"), "token": token})
     else:
@@ -1466,6 +1467,25 @@ class Bot(object):
         elif action == "x":
             self.reply(chat_id, "اتلغى. مفيش أي حاجة اتنفذت.", self.main_keyboard())
 
+    def _pop_upstash_fallback(self):
+        """لسه بيسحب أي رسالة عالقة في طابور Upstash القديم (وقت التحويل بس)."""
+        url = STORAGE.get("fb_url") or ""
+        token = STORAGE.get("fb_token") or ""
+        if not url or not token or H.requests is None:
+            return []
+        try:
+            response = H.requests.post(url, json=["LPOP", INBOX_KEY], timeout=(5, 10),
+                                       headers={"Authorization": "Bearer " + token})
+            raw = (response.json() or {}).get("result")
+        except Exception:
+            return []
+        if not raw:
+            return []
+        try:
+            return [json.loads(raw)]
+        except ValueError:
+            return []
+
     def _pop_updates(self, limit):
         """يسحب دفعة تحديثات من الطابور ويمسحها."""
         if STORAGE["mode"] == "supabase":
@@ -1473,7 +1493,13 @@ class Bot(object):
                                params={"select": "id,payload", "order": "id.asc",
                                        "limit": str(limit)}) or []
             if not rows:
-                return []
+                return self._pop_upstash_fallback()
+            ids = [str(row.get("id")) for row in rows]
+            _sb_request("DELETE", "twistbot_inbox",
+                        params={"id": "in.(%s)" % ",".join(ids)})
+            return [row.get("payload") for row in rows]
+        if False:
+            rows = []
             ids = [str(row.get("id")) for row in rows]
             _sb_request("DELETE", "twistbot_inbox",
                         params={"id": "in.(%s)" % ",".join(ids)})
