@@ -169,7 +169,7 @@ def setup_storage(config):
     upstash -> قاعدة Redis مجانية عن طريق REST (لما البوت يشتغل من كرون
                والملفات مش بتفضل موجودة بين التشغيلات)
     """
-    mode = str(config.get("storage") or "file").strip().lower()
+    mode = str(os.environ.get("TWIST_STORAGE") or config.get("storage") or "file").strip().lower()
     sb_url = (os.environ.get("SB_URL") or config.get("sb_url") or "").strip().rstrip("/")
     sb_key = (os.environ.get("SB_KEY") or config.get("sb_key") or "").strip()
     url = (os.environ.get("UPSTASH_REDIS_REST_URL") or config.get("upstash_url") or "").strip()

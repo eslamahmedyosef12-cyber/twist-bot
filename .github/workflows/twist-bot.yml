@@ -28,6 +28,11 @@ jobs:
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
           SB_URL: ${{ secrets.SB_URL }}
           SB_KEY: ${{ secrets.SB_KEY }}
+          TWIST_STORAGE: supabase
         run: |
           python3 -c "import requests" 2>/dev/null || pip3 install --quiet --disable-pip-version-check requests
-          python3 -u twist_bot.py --queue
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            python3 -u twist_bot.py --tick
+          else
+            python3 -u twist_bot.py --queue
+          fi

@@ -1,0 +1,4 @@
+{
+  "functions": { "api/tg.py": { "maxDuration": 30 } },
+  "regions": ["fra1"]
+}
