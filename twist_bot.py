@@ -1553,6 +1553,23 @@ def build_parser():
     return parser
 
 
+def _queue_mode(bot, args):
+    """التنفيذ اللي جاي من الويب هوك: جدولة سريعة + تفريغ الطابور."""
+    if args.tick:
+        due = bot.tick_only()
+        log("دورة جدولة: %d حساب" % len(due or []))
+        return 0
+    try:
+        bot.tick_scheduler()
+    except Exception:
+        log("خطأ في دورة الجدولة: %s" % traceback.format_exc().splitlines()[-1])
+    try:
+        bot.drain_queue()
+    finally:
+        persist_daily_log()
+    return 0
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.version:
@@ -1586,6 +1603,10 @@ def main(argv=None):
 
     bot = Bot(config)
     me = None
+    if args.queue or args.tick:
+        # في الويب هوك مفيش وقت نضيعه على فحص شكلي؛ الشغل نفسه هو الاختبار
+        log("وضع الطابور: من غير فحص توكن")
+        return _queue_mode(bot, args)
     for attempt in range(3):
         try:
             me = bot.tg.me()
@@ -1613,21 +1634,6 @@ def main(argv=None):
         print("التوكن شغال: @%s" % (me.get("username") or "؟"))
         return 0
 
-    if args.tick:
-        due = bot.tick_only()
-        log("دورة جدولة: %d حساب" % len(due or []))
-        return 0
-
-    if args.queue:
-        try:
-            bot.tick_scheduler()
-        except Exception:
-            log("خطأ في دورة الجدولة: %s" % traceback.format_exc().splitlines()[-1])
-        try:
-            bot.drain_queue()
-        finally:
-            persist_daily_log()
-        return 0
 
     if args.once:
         bot.drain_once()
