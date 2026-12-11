@@ -26,6 +26,8 @@ jobs:
           TWIST_BOT_OWNER_IDS: ${{ secrets.TWIST_BOT_OWNER_IDS }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          SB_URL: ${{ secrets.SB_URL }}
+          SB_KEY: ${{ secrets.SB_KEY }}
         run: |
           python3 -c "import requests" 2>/dev/null || pip3 install --quiet --disable-pip-version-check requests
           python3 -u twist_bot.py --queue

@@ -1,19 +1,23 @@
-// استقبال ويب هوك تيليجرام -> طابور Upstash -> تشغيل البوت على GitHub
+// استقبال ويب هوك تيليجرام -> طابور Supabase -> تشغيل البوت على GitHub
 const GH_OWNER = "eslamahmedyosef12-cyber";
 const GH_REPO = "twist-bot";
 const GH_WORKFLOW = "twist-bot.yml";
 const INBOX = "twist:inbox";
 
-async function redis(env, command) {
-  const res = await fetch(env.UPSTASH_URL, {
+async function enqueue(env, body) {
+  const res = await fetch(env.SB_URL.replace(/\/+$/, "") + "/rest/v1/twistbot_inbox", {
     method: "POST",
     headers: {
-      Authorization: "Bearer " + env.UPSTASH_TOKEN,
+      apikey: env.SB_KEY,
+      Authorization: "Bearer " + env.SB_KEY,
       "Content-Type": "application/json",
+      Prefer: "return=minimal",
     },
-    body: JSON.stringify(command),
+    body: JSON.stringify({ payload: JSON.parse(body) }),
   });
-  return res.json();
+  if (!res.ok) {
+    throw new Error("supabase " + res.status + " " + (await res.text()).slice(0, 120));
+  }
 }
 
 async function dispatch(env) {
@@ -44,8 +48,7 @@ export default {
       }
       const body = await request.text();
       try {
-        await redis(env, ["LPUSH", INBOX, body]);
-        await redis(env, ["EXPIRE", INBOX, 86400]);
+        await enqueue(env, body);
       } catch (err) {
         return new Response("queue error", { status: 500 });
       }

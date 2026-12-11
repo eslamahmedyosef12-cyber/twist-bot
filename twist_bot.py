@@ -137,6 +137,31 @@ STORAGE = {"mode": "file", "url": "", "token": ""}
 DATA_DIR = BASE_DIR  # مكان ملفات الحسابات والحالة
 
 
+def _sb_request(method, table, params=None, body=None, prefer=None):
+    """طلب واحد على PostgREST بتاع Supabase."""
+    if H.requests is None:
+        raise RuntimeError("requests مش موجودة")
+    headers = {
+        "apikey": STORAGE["token"],
+        "Authorization": "Bearer " + STORAGE["token"],
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+    response = H.requests.request(
+        method, STORAGE["url"] + "/rest/v1/" + table,
+        params=params, json=body, headers=headers, timeout=(10, 30),
+    )
+    if response.status_code >= 400:
+        raise RuntimeError("Supabase HTTP %d: %s" % (response.status_code, response.text[:120]))
+    if not response.content:
+        return None
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
 def setup_storage(config):
     """يختار مكان حفظ الحسابات والحالة.
 
@@ -145,9 +170,13 @@ def setup_storage(config):
                والملفات مش بتفضل موجودة بين التشغيلات)
     """
     mode = str(config.get("storage") or "file").strip().lower()
+    sb_url = (os.environ.get("SB_URL") or config.get("sb_url") or "").strip().rstrip("/")
+    sb_key = (os.environ.get("SB_KEY") or config.get("sb_key") or "").strip()
     url = (os.environ.get("UPSTASH_REDIS_REST_URL") or config.get("upstash_url") or "").strip()
     token = (os.environ.get("UPSTASH_REDIS_REST_TOKEN") or config.get("upstash_token") or "").strip()
-    if mode == "upstash" and url and token:
+    if mode == "supabase" and sb_url and sb_key:
+        STORAGE.update({"mode": "supabase", "url": sb_url, "token": sb_key})
+    elif mode == "upstash" and url and token:
         STORAGE.update({"mode": "upstash", "url": url.rstrip("/"), "token": token})
     else:
         if mode == "upstash":
@@ -177,6 +206,17 @@ def _upstash(command, *args):
 
 def store_load(name, default):
     """قراءة JSON من التخزين الحالي."""
+    if STORAGE["mode"] == "supabase":
+        try:
+            rows = _sb_request("GET", "twistbot_kv",
+                               params={"key": "eq." + name, "select": "value"})
+        except Exception as exc:
+            log("فشل قراءة %s من Supabase: %s" % (name, exc))
+            return default
+        if not rows:
+            return default
+        value = rows[0].get("value")
+        return value if isinstance(value, type(default)) else default
     if STORAGE["mode"] == "upstash":
         try:
             raw = _upstash("GET", "twist:" + name)
@@ -195,6 +235,15 @@ def store_load(name, default):
 
 def store_save(name, data):
     """كتابة JSON في التخزين الحالي."""
+    if STORAGE["mode"] == "supabase":
+        try:
+            _sb_request("POST", "twistbot_kv", params={"on_conflict": "key"},
+                        body={"key": name, "value": data},
+                        prefer="resolution=merge-duplicates,return=minimal")
+            return True
+        except Exception as exc:
+            log("فشل حفظ %s في Supabase: %s" % (name, exc))
+            return False
     if STORAGE["mode"] == "upstash":
         try:
             _upstash("SET", "twist:" + name, json.dumps(data, ensure_ascii=False))
@@ -207,7 +256,7 @@ def store_save(name, data):
 
 def restore_daily_log():
     """يرجّع سجل الأيام من التخزين البعيد، لأن الكرون بيبدأ من فولدر فاضي."""
-    if STORAGE["mode"] != "upstash":
+    if STORAGE["mode"] not in ("upstash", "supabase"):
         return
     data = store_load("twist_daily_log", {})
     if isinstance(data, dict) and data:
@@ -219,7 +268,7 @@ def restore_daily_log():
 
 def persist_daily_log():
     """يحفظ سجل الأيام في التخزين البعيد بعد أي تشغيل."""
-    if STORAGE["mode"] != "upstash":
+    if STORAGE["mode"] not in ("upstash", "supabase"):
         return
     try:
         store_save("twist_daily_log", H.load_daily_log())
@@ -1417,23 +1466,42 @@ class Bot(object):
         elif action == "x":
             self.reply(chat_id, "اتلغى. مفيش أي حاجة اتنفذت.", self.main_keyboard())
 
+    def _pop_updates(self, limit):
+        """يسحب دفعة تحديثات من الطابور ويمسحها."""
+        if STORAGE["mode"] == "supabase":
+            rows = _sb_request("GET", "twistbot_inbox",
+                               params={"select": "id,payload", "order": "id.asc",
+                                       "limit": str(limit)}) or []
+            if not rows:
+                return []
+            ids = [str(row.get("id")) for row in rows]
+            _sb_request("DELETE", "twistbot_inbox",
+                        params={"id": "in.(%s)" % ",".join(ids)})
+            return [row.get("payload") for row in rows]
+        raw = _upstash("LPOP", INBOX_KEY)
+        if not raw:
+            return []
+        try:
+            return [json.loads(raw)]
+        except ValueError:
+            return []
+
     def drain_queue(self, limit=20):
         """بينفذ التحديثات اللي الويب هوك حطها في الطابور (بدل polling)."""
-        if STORAGE["mode"] != "upstash":
-            log("الطابور محتاج تخزين upstash")
+        if STORAGE["mode"] not in ("upstash", "supabase"):
+            log("الطابور محتاج تخزين بعيد (supabase أو upstash)")
             return 0
         processed = 0
         for _index in range(limit):
             try:
-                raw = _upstash("LPOP", INBOX_KEY)
+                batch = self._pop_updates(1)
             except Exception as exc:
                 log("فشل قراءة الطابور: %s" % exc)
                 break
-            if not raw:
+            if not batch:
                 break
-            try:
-                update = json.loads(raw)
-            except ValueError:
+            update = batch[0]
+            if not isinstance(update, dict):
                 continue
             try:
                 self.handle_update(update)
@@ -1525,7 +1593,7 @@ def save_config(config):
     clean = {}
     for key in DEFAULT_CONFIG:
         clean[key] = config.get(key, DEFAULT_CONFIG[key])
-    if STORAGE["mode"] == "upstash":
+    if STORAGE["mode"] in ("upstash", "supabase"):
         clean["token"] = ""
         clean["upstash_token"] = ""
         clean["upstash_url"] = ""
@@ -1579,7 +1647,7 @@ def main(argv=None):
     H.setup_console()
     config = load_config()
     setup_storage(config)
-    if STORAGE["mode"] == "upstash":
+    if STORAGE["mode"] in ("upstash", "supabase"):
         remote = store_load("twist_bot_config", {})
         if isinstance(remote, dict) and remote:
             for key in DEFAULT_CONFIG:
