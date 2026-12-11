@@ -1,0 +1,23 @@
+name: keepalive
+
+on:
+  schedule:
+    - cron: "23 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: نبضة شهرية عشان جيتهاب ميقفلش الجدولة بعد ٦٠ يوم
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
+          git config user.name "twist-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "keepalive $(date -u +%Y-%m)" || exit 0
+          git push

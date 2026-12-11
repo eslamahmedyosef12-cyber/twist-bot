@@ -1,0 +1,13 @@
+{
+  "token": "",
+  "storage": "upstash",
+  "upstash_url": "",
+  "upstash_token": "",
+  "owner_ids": [],
+  "daily_run_time": "09:00",
+  "auto_enabled": true,
+  "dry_run": false,
+  "monthly_limit": 2000,
+  "poll_timeout": 25,
+  "log_lines": 30
+}

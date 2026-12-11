@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+twist_bot.log
+.twist_session.json
+.twist_collect_log.json
+.twist_debug.log
+twist_bot_accounts.json
+twist_bot_state.json
