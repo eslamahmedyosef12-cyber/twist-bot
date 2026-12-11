@@ -817,8 +817,17 @@ class TwistMusicAPI:
                     raise ApiError("الخادم رفض عدد الطلبات دلوقتي (429). استنى دقيقة وجرب تاني.",
                                    ApiError.RATE, status)
                 if status in (401, 403):
-                    raise ApiError("الجلسة انتهت أو الطلب مرفوض (HTTP %d). سجّل الدخول من جديد." % status,
-                                   ApiError.AUTH, status)
+                    reason = ""
+                    try:
+                        text = (response.text or "").strip()
+                        if text:
+                            reason = text[:200]
+                    except Exception:
+                        reason = ""
+                    message = "الجلسة انتهت أو الطلب مرفوض (HTTP %d)." % status
+                    if reason:
+                        message += " رد الخادم: %s" % reason
+                    raise ApiError(message, ApiError.AUTH, status)
                 if status >= 500:
                     last_error = ApiError("الخادم فيه مشكلة مؤقتة (HTTP %d)." % status,
                                           ApiError.SERVER, status)
@@ -937,6 +946,10 @@ class TwistMusicAPI:
         self.access_token = deep_value(data, ("accessToken",))
         self.tg_token = deep_value(data, ("tgToken",))
         self.refresh_token = deep_value(data, ("refreshToken",))
+        # السيرفر بيرجّع tgDeviceId في نفس رد الدخول، والتطبيق بيستخدمه بعد كده
+        server_device = deep_value(data, ("tgDeviceId",))
+        if isinstance(server_device, str) and server_device.strip():
+            self.tg_device_id = server_device.strip()
         if not self.has_auth():
             raise ApiError(
                 "الخادم قبل الرقم بس مارجّعش أي رمز جلسة معروف. شكل رد الدخول اتغيّر.",

@@ -3,7 +3,34 @@ sys.path.insert(0,'/downloads/twist-bot-repo')
 import twist_helper as th
 th.CONNECT_TIMEOUT=20; th.READ_TIMEOUT=50
 STATE=sys.argv[1]; MODE=sys.argv[2]
-st=json.load(open(STATE))
+
+def restore_from_supabase(state_path):
+    """لو ملف الجلسة ضاع، نرجّعه من Supabase (twist_session_yousef / twist_session_ahmed)."""
+    import urllib.request
+    key=None
+    for cand in ('/tmp/sbkey',):
+        try: key=open(cand).read().strip()
+        except Exception: key=None
+    if not key: return False
+    name='twist_session_yousef' if 'state.json' in state_path else 'twist_session_ahmed'
+    url='https://dinlporwlqeoyvllhapo.supabase.co/rest/v1/twistbot_kv?key=eq.%s&select=value' % name
+    req=urllib.request.Request(url, headers={'apikey':key,'Authorization':'Bearer '+key})
+    try:
+        rows=json.load(urllib.request.urlopen(req,timeout=20))
+        if rows and isinstance(rows[0].get('value'), dict):
+            json.dump(rows[0]['value'], open(state_path,'w'))
+            return True
+    except Exception:
+        return False
+    return False
+
+try:
+    st=json.load(open(STATE))
+except Exception:
+    if restore_from_supabase(STATE):
+        st=json.load(open(STATE)); print('restored session from Supabase', flush=True)
+    else:
+        print('NO_SESSION_FILE'); raise SystemExit(3)
 proxies=['http://196.204.80.108:1976','http://41.33.203.115:1981','http://41.33.173.82:8080']
 PROG=STATE.replace('.json','_prog.json')
 try: prog=json.load(open(PROG))
