@@ -66,6 +66,7 @@ DEFAULT_CONFIG = {
 }
 
 CALLBACK_TTL = 180  # ثانية صلاحية زر التأكيد
+INBOX_KEY = "twist:inbox"  # طابور التحديثات اللي الويب هوك بيحطها
 
 
 # ============================================================
@@ -1416,6 +1417,39 @@ class Bot(object):
         elif action == "x":
             self.reply(chat_id, "اتلغى. مفيش أي حاجة اتنفذت.", self.main_keyboard())
 
+    def drain_queue(self, limit=20):
+        """بينفذ التحديثات اللي الويب هوك حطها في الطابور (بدل polling)."""
+        if STORAGE["mode"] != "upstash":
+            log("الطابور محتاج تخزين upstash")
+            return 0
+        processed = 0
+        for _index in range(limit):
+            try:
+                raw = _upstash("LPOP", INBOX_KEY)
+            except Exception as exc:
+                log("فشل قراءة الطابور: %s" % exc)
+                break
+            if not raw:
+                break
+            try:
+                update = json.loads(raw)
+            except ValueError:
+                continue
+            try:
+                self.handle_update(update)
+            except Exception:
+                log("خطأ في معالجة تحديث: %s" % traceback.format_exc().splitlines()[-1])
+            processed += 1
+        log("من الطابور: %d تحديث" % processed)
+        return processed
+
+    def tick_only(self):
+        """دورة جدولة بس، من غير ما يلمس تيليجرام."""
+        try:
+            return self.tick_scheduler()
+        finally:
+            persist_daily_log()
+
     def handle_update(self, update):
         if "message" in update:
             self.handle_message(update["message"])
@@ -1510,6 +1544,10 @@ def build_parser():
     )
     parser.add_argument("--once", action="store_true",
                         help="يقرا الرسايل المعلقة وينفذها ويقفل (مناسب للكرون)")
+    parser.add_argument("--queue", action="store_true",
+                        help="بينفذ تحديثات الويب هوك من الطابور ويقفل")
+    parser.add_argument("--tick", action="store_true",
+                        help="دورة جدولة بس (جمع الحسابات اللي ميعادها)")
     parser.add_argument("--check", action="store_true", help="يتأكد من التوكن ويقفل")
     parser.add_argument("--version", action="store_true", help="رقم الإصدار")
     return parser
@@ -1562,6 +1600,22 @@ def main(argv=None):
 
     if args.check:
         print("التوكن شغال: @%s" % (me.get("username") or "؟"))
+        return 0
+
+    if args.tick:
+        due = bot.tick_only()
+        log("دورة جدولة: %d حساب" % len(due or []))
+        return 0
+
+    if args.queue:
+        try:
+            bot.tick_scheduler()
+        except Exception:
+            log("خطأ في دورة الجدولة: %s" % traceback.format_exc().splitlines()[-1])
+        try:
+            bot.drain_queue()
+        finally:
+            persist_daily_log()
         return 0
 
     if args.once:

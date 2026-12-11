@@ -1,9 +1,11 @@
 name: twist-bot
 
+# التنفيذ بقى بالويب هوك: Cloudflare Worker بيستقبل رسالة تيليجرام فورًا،
+# بيحطها في الطابور، وبيشغل الجوب ده. الكرون هنا احتياطي للجمع اليومي بس.
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
 
 concurrency:
   group: twist-bot
@@ -13,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  tick:
+  run:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,12 +26,10 @@ jobs:
           cache: pip
       - name: تثبيت المكتبات
         run: pip install --disable-pip-version-check -r requirements.txt
-      - name: فحص سريع
-        run: python twist_bot.py --version
-      - name: دورة واحدة
+      - name: تنفيذ الطابور
         env:
           TWIST_BOT_TOKEN: ${{ secrets.TWIST_BOT_TOKEN }}
           TWIST_BOT_OWNER_IDS: ${{ secrets.TWIST_BOT_OWNER_IDS }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
-        run: python -u twist_bot.py --once
+        run: python -u twist_bot.py --queue
