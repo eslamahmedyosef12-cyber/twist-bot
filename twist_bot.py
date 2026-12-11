@@ -292,6 +292,21 @@ class TelegramError(Exception):
         self.retry_after = retry_after
 
 
+def keyboard_markup(keyboard):
+    """تيليجرام بيطلب الأزرار كـ objects، والكود بيبنيها (نص، داتا)."""
+    rows = []
+    for row in keyboard or []:
+        buttons = []
+        for button in row:
+            if isinstance(button, dict):
+                buttons.append(button)
+            elif isinstance(button, (list, tuple)) and len(button) >= 2:
+                buttons.append({"text": str(button[0]), "callback_data": str(button[1])})
+        if buttons:
+            rows.append(buttons)
+    return rows
+
+
 class Telegram(object):
     """كل التعامل مع تيليجرام في مكان واحد، عن طريق requests بس."""
 
@@ -333,7 +348,7 @@ class Telegram(object):
             "disable_web_page_preview": not preview,
         }
         if keyboard:
-            params["reply_markup"] = {"inline_keyboard": keyboard}
+            params["reply_markup"] = {"inline_keyboard": keyboard_markup(keyboard)}
         return self.call("sendMessage", **params)
 
     def edit(self, chat_id, message_id, text, keyboard=None):
@@ -345,7 +360,7 @@ class Telegram(object):
             "disable_web_page_preview": True,
         }
         if keyboard:
-            params["reply_markup"] = {"inline_keyboard": keyboard}
+            params["reply_markup"] = {"inline_keyboard": keyboard_markup(keyboard)}
         return self.call("editMessageText", **params)
 
     def answer_callback(self, callback_id, text=""):
