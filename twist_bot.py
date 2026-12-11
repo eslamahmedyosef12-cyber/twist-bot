@@ -1585,12 +1585,23 @@ def main(argv=None):
         return 2
 
     bot = Bot(config)
-    try:
-        me = bot.tg.me()
-    except TelegramError as exc:
-        print("التوكن مش شغال: %s" % exc.message)
-        return 2
-    log("تيليجرام: @%s" % (me.get("username") or "؟"))
+    me = None
+    for attempt in range(3):
+        try:
+            me = bot.tg.me()
+            break
+        except TelegramError as exc:
+            last_error = exc.message
+            if attempt < 2:
+                time.sleep(2)
+    if me is None:
+        if args.check:
+            print("التوكن مش شغال: %s" % last_error)
+            return 2
+        # عطل مؤقت في تيليجرام مش سبب كفاية لضيع الطابور
+        log("تحذير: فحص التوكن فشل (%s)، هكمل والشغل نفسه هيوضح." % last_error)
+    else:
+        log("تيليجرام: @%s" % (me.get("username") or "؟"))
 
     if not bot.owners:
         print("لازم تحدد owner_ids في %s. ابعت /start للبوت وهو هيقولك الـ id بتاعك."
