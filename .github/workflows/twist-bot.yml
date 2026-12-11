@@ -20,16 +20,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: تثبيت المكتبات
-        run: pip install --disable-pip-version-check -r requirements.txt
       - name: تنفيذ الطابور
         env:
           TWIST_BOT_TOKEN: ${{ secrets.TWIST_BOT_TOKEN }}
           TWIST_BOT_OWNER_IDS: ${{ secrets.TWIST_BOT_OWNER_IDS }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
-        run: python -u twist_bot.py --queue
+        run: |
+          python3 -c "import requests" 2>/dev/null || pip3 install --quiet --disable-pip-version-check requests
+          python3 -u twist_bot.py --queue
