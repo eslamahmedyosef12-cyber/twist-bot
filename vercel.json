@@ -1,4 +1,8 @@
 {
   "functions": { "api/tg.py": { "maxDuration": 120 } },
-  "rewrites": [ { "source": "/proxies.json", "destination": "/api/tg?feed=proxies" } ]
+  "rewrites": [
+    { "source": "/proxies.json", "destination": "/api/tg?feed=proxies" },
+    { "source": "/update.json", "destination": "/api/tg?feed=update" },
+    { "source": "/TwistGoo.apk", "destination": "/api/tg?feed=apk" }
+  ]
 }

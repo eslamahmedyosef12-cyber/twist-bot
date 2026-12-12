@@ -49,7 +49,26 @@ def get_bot():
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if "proxies" in (self.path or ""):
+        path = self.path or ""
+        if "feed=update" in path or path.endswith("/update.json"):
+            payload = kv_get_key("app_update") or {"error": "not_uploaded", "version": None, "url": None}
+            self._json(payload)
+            return
+        if "feed=apk" in path or path.endswith("/TwistGoo.apk"):
+            blob = kv_get_key("app_apk")
+            if not isinstance(blob, dict) or not blob.get("base64"):
+                self._send(404, "apk not uploaded")
+                return
+            import base64 as _b64
+            data = _b64.b64decode(blob["base64"])
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.android.package-archive")
+            self.send_header("Content-Disposition", 'attachment; filename="TwistGoo.apk"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if "proxies" in path:
             try:
                 payload = serve()
             except Exception:
@@ -97,6 +116,15 @@ class handler(BaseHTTPRequestHandler):
                 pass
         self._send(200, "ok %.2fs" % (time.time() - started))
 
+    def _json(self, payload):
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "public, max-age=60")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def _send(self, code, text):
         data = text.encode("utf-8")
         self.send_response(code)
@@ -120,6 +148,18 @@ SOURCES = [
     "https://proxylist.geonode.com/api/proxy-list?limit=100&page=1&sort_by=lastChecked&sort_type=desc&country=EG",
 ]
 TWIST_PROBE = "https://api.twistmena.com/music/user/loyalty/balance/details"
+
+
+def kv_get_key(name):
+    if not (SB_URL and SB_KEY):
+        return None
+    req = urllib.request.Request(SB_URL + KV + "?key=eq.%s&select=value" % name,
+                                 headers={"apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY})
+    try:
+        rows = json.load(urllib.request.urlopen(req, timeout=10))
+        return rows[0]["value"] if rows else None
+    except Exception:
+        return None
 
 
 def kv_get():
