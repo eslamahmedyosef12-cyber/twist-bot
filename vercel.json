@@ -1,4 +1,4 @@
 {
-  "functions": { "api/tg.py": { "maxDuration": 30 } },
-  "regions": ["fra1"]
+  "functions": { "api/tg.py": { "maxDuration": 120 } },
+  "rewrites": [ { "source": "/proxies.json", "destination": "/api/tg?feed=proxies" } ]
 }
