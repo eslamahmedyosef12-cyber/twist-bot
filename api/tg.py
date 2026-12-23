@@ -87,7 +87,7 @@ class handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         secret = (os.environ.get("TG_SECRET") or "").strip()
-        if secret and self.headers.get("X-Telegram-Bot-Api-Secret-Token") != secret:
+        if not secret or self.headers.get("X-Telegram-Bot-Api-Secret-Token") != secret:
             self._send(403, "forbidden")
             return
         length = int(self.headers.get("content-length") or 0)
